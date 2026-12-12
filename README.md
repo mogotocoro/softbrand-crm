@@ -16,9 +16,9 @@ docker compose -f deploy/docker-compose.local.yml up -d --build
 
 O solo Postgres local y `dotnet run` en `SoftBrand.Crm` (puerto 5432 o ajusta connection string; local compose usa 5433).
 
-## DNS GoDaddy
+## DNS Namecheap
 
-Ver [deploy/DNS-GODADDY.md](deploy/DNS-GODADDY.md): registro A `crm` → `72.60.123.15`.
+Ver [deploy/DNS-NAMECHEAP.md](deploy/DNS-NAMECHEAP.md): registro **A**, host `crm` → `72.60.123.15`.
 
 ## Deploy VPS
 
