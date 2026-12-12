@@ -1,0 +1,51 @@
+@page "/clientes"
+@attribute [Authorize]
+@inject ClientService Clients
+@inject NavigationManager Nav
+
+<PageTitle>Clientes · SoftBrand CRM</PageTitle>
+
+<section class="stack">
+    <div class="topbar" style="padding:0">
+        <div>
+            <h1>Clientes</h1>
+            <p class="muted">Código, RUC, WhatsApp y proyectos.</p>
+        </div>
+        <a class="btn btn-primary" href="/clientes/nuevo">Nuevo</a>
+    </div>
+
+    <div class="field">
+        <input @bind="_q" @bind:event="oninput" @onkeyup="OnSearch" placeholder="Buscar nombre, código, RUC..." />
+    </div>
+
+    <div class="list">
+        @foreach (var c in _items)
+        {
+            <a class="list-item" href="@($"/clientes/{c.Id}")">
+                <div>
+                    <div><span class="chip">@c.Code</span> <strong>@c.Name</strong></div>
+                    <div class="muted">@(c.Ruc ?? "Sin RUC") · @(c.Email ?? "Sin email")</div>
+                    <div class="muted">WhatsApp @((c.WhatsAppE164) ?? "—")</div>
+                </div>
+            </a>
+        }
+        @if (_items.Count == 0)
+        {
+            <div class="card muted">No hay clientes.</div>
+        }
+    </div>
+</section>
+
+@code {
+    string _q = "";
+    List<Client> _items = [];
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task OnSearch(KeyboardEventArgs _) => await Load();
+
+    async Task Load()
+    {
+        _items = await Clients.SearchAsync(_q);
+    }
+}

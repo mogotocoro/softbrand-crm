@@ -1,0 +1,171 @@
+@page "/proyectos/{Id:guid}"
+@attribute [Authorize]
+@inject ProjectService Projects
+@inject ActivityService Activities
+@inject QuoteService Quotes
+@inject NavigationManager Nav
+
+<PageTitle>@(_project?.Name ?? "Proyecto")</PageTitle>
+
+@if (_project is null)
+{
+    <p class="muted">Cargando...</p>
+}
+else
+{
+    <section class="stack">
+        <div>
+            <a class="muted" href="@($"/clientes/{_project.ClientId}")">← @_project.Client.Name</a>
+            <h1>@_project.Name</h1>
+            <p class="muted">Etapa: @Label(_project.Stage)</p>
+        </div>
+
+        <div class="card stack">
+            <h2>Etapa</h2>
+            <div class="row-actions">
+                @foreach (var s in ProjectService.PipelineStages)
+                {
+                    <button type="button" class="btn @(s == _project.Stage ? "btn-primary" : "")" @onclick="() => SetStage(s)">@Label(s)</button>
+                }
+            </div>
+            <div class="field">
+                <label>Monto estimado (USD)</label>
+                <input type="number" step="0.01" @bind="_amount" />
+            </div>
+            <div class="field">
+                <label>Notas</label>
+                <textarea @bind="_notes"></textarea>
+            </div>
+            <button class="btn" type="button" @onclick="SaveMeta">Guardar datos</button>
+        </div>
+
+        <div class="card stack">
+            <h2>Nuevo seguimiento</h2>
+            <div class="field">
+                <label>Tipo</label>
+                <select @bind="_actType">
+                    @foreach (ActivityType t in Enum.GetValues<ActivityType>())
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label>Qué se dijo / envió</label>
+                <textarea @bind="_actSubject"></textarea>
+            </div>
+            <div class="field">
+                <label>Respuesta del cliente</label>
+                <textarea @bind="_actResponse"></textarea>
+            </div>
+            <div class="field">
+                <label>Fecha y hora</label>
+                <input type="datetime-local" @bind="_actWhen" />
+            </div>
+            <button class="btn btn-primary" type="button" @onclick="AddActivity">Registrar seguimiento</button>
+
+            <h3>Historial</h3>
+            <div class="list">
+                @foreach (var a in _project.Activities)
+                {
+                    <div class="list-item">
+                        <div>
+                            <strong>@a.Type</strong>
+                            <div>@a.Subject</div>
+                            @if (!string.IsNullOrWhiteSpace(a.Response))
+                            {
+                                <div class="muted">Respuesta: @a.Response</div>
+                            }
+                            <div class="muted">@a.OccurredAt.ToLocalTime().ToString("g")</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card stack">
+            <div class="topbar" style="padding:0">
+                <h2>Cotizaciones</h2>
+                <a class="btn btn-accent" href="@($"/proyectos/{_project.Id}/cotizaciones/nueva")">Nueva cotización</a>
+            </div>
+            <div class="list">
+                @foreach (var q in _project.Quotes)
+                {
+                    <a class="list-item" href="@($"/cotizaciones/{q.Id}")">
+                        <div>
+                            <strong>Cotización @q.Number</strong>
+                            <div class="muted">@q.QuoteDate.ToString("dd/MM/yyyy") · @q.Status</div>
+                        </div>
+                    </a>
+                }
+                @if (_project.Quotes.Count == 0)
+                {
+                    <p class="muted">Sin cotizaciones.</p>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    Project? _project;
+    decimal? _amount;
+    string? _notes;
+    ActivityType _actType = ActivityType.Llamada;
+    string _actSubject = "";
+    string? _actResponse;
+    DateTime _actWhen = DateTime.Now;
+
+    protected override async Task OnParametersSetAsync() => await Reload();
+
+    async Task Reload()
+    {
+        _project = await Projects.GetAsync(Id);
+        if (_project is null)
+        {
+            Nav.NavigateTo("/pipeline");
+            return;
+        }
+        _amount = _project.Amount;
+        _notes = _project.Notes;
+    }
+
+    async Task SetStage(ProjectStage stage)
+    {
+        await Projects.SetStageAsync(Id, stage);
+        await Reload();
+    }
+
+    async Task SaveMeta()
+    {
+        if (_project is null) return;
+        _project.Amount = _amount;
+        _project.Notes = _notes;
+        await Projects.UpdateAsync(_project);
+        await Reload();
+    }
+
+    async Task AddActivity()
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(_actSubject)) return;
+        await Activities.CreateAsync(new Activity
+        {
+            ProjectId = _project.Id,
+            Type = _actType,
+            Subject = _actSubject,
+            Response = _actResponse,
+            OccurredAt = new DateTimeOffset(_actWhen)
+        });
+        _actSubject = "";
+        _actResponse = null;
+        await Reload();
+    }
+
+    static string Label(ProjectStage s) => s switch
+    {
+        ProjectStage.Negociacion => "Negociación",
+        _ => s.ToString()
+    };
+}

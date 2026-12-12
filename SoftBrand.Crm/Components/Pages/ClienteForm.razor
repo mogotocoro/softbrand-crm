@@ -1,0 +1,125 @@
+@page "/clientes/nuevo"
+@page "/clientes/{Id:guid}/editar"
+@attribute [Authorize]
+@inject ClientService Clients
+@inject NavigationManager Nav
+
+<PageTitle>@(Id.HasValue ? "Editar" : "Nuevo") cliente</PageTitle>
+
+<section class="stack">
+    <h1>@(Id.HasValue ? "Editar cliente" : "Nuevo cliente")</h1>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert">@_error</div>
+    }
+
+    <EditForm Model="_model" OnValidSubmit="Save" class="stack">
+        <div class="field">
+            <label>Nombre</label>
+            <InputText @bind-Value="_model.Name" required />
+        </div>
+        <div class="field">
+            <label>RUC</label>
+            <InputText @bind-Value="_model.Ruc" />
+        </div>
+        <div class="field">
+            <label>Correo</label>
+            <InputText @bind-Value="_model.Email" type="email" />
+        </div>
+        <div class="field">
+            <label>WhatsApp</label>
+            <div class="field-inline">
+                <InputSelect @bind-Value="_model.PhoneCountryCode">
+                    @foreach (var c in Countries)
+                    {
+                        <option value="@c.Code">+@c.Code @c.Name</option>
+                    }
+                </InputSelect>
+                <InputText @bind-Value="_model.PhoneNumber" placeholder="6000-0000" />
+            </div>
+        </div>
+        <div class="field">
+            <label>Observación</label>
+            <InputTextArea @bind-Value="_model.Observation" />
+        </div>
+
+        <div class="sticky-actions">
+            <button class="btn btn-primary" type="submit" disabled="_saving">Guardar</button>
+            <button class="btn btn-ghost" type="button" @onclick="Cancel">Cancelar</button>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    Client _model = new() { PhoneCountryCode = "507" };
+    string? _error;
+    bool _saving;
+
+    record Country(string Code, string Name);
+    static readonly Country[] Countries =
+    [
+        new("507", "PA"),
+        new("1", "US/CA"),
+        new("52", "MX"),
+        new("57", "CO"),
+        new("506", "CR"),
+        new("505", "NI"),
+        new("504", "HN"),
+        new("503", "SV"),
+        new("502", "GT"),
+        new("34", "ES"),
+        new("51", "PE"),
+        new("593", "EC"),
+        new("58", "VE")
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is null) return;
+        var existing = await Clients.GetAsync(Id.Value);
+        if (existing is null)
+        {
+            Nav.NavigateTo("/clientes");
+            return;
+        }
+        _model = existing;
+    }
+
+    async Task Save()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_model.Name))
+            {
+                _error = "El nombre es obligatorio";
+                return;
+            }
+
+            if (Id is null)
+            {
+                var created = await Clients.CreateAsync(_model);
+                Nav.NavigateTo($"/clientes/{created.Id}");
+            }
+            else
+            {
+                await Clients.UpdateAsync(_model);
+                Nav.NavigateTo($"/clientes/{_model.Id}");
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    void Cancel() => Nav.NavigateTo(Id is null ? "/clientes" : $"/clientes/{Id}");
+}

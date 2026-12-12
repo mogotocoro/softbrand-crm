@@ -1,0 +1,68 @@
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: softbrand
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: softbrand
+    volumes:
+      - softbrand_pgdata:/var/lib/postgresql/data
+    networks:
+      - softbrand_data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softbrand -d softbrand"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    labels:
+      - traefik.enable=false
+
+  app:
+    image: ghcr.io/mogotocoro/softbrand-crm:prod
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: Host=db;Port=5432;Database=softbrand;Username=softbrand;Password=${POSTGRES_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM}
+      PUBLIC_BASE_URL: https://crm.softbrand.pro
+      UPLOAD_DIR: /data/uploads
+      COMPANY_PHONE: ${COMPANY_PHONE}
+      COMPANY_EMAIL: ${COMPANY_EMAIL}
+      SIGNER_NAME: ${SIGNER_NAME}
+      SIGNER_TITLE: ${SIGNER_TITLE}
+      BRAND_LINE: SoftBrand
+    volumes:
+      - softbrand_uploads:/data/uploads
+    networks:
+      - softbrand_data
+      - n8n_default
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=n8n_default
+      - traefik.http.routers.softbrand-crm.rule=Host(`crm.softbrand.pro`)
+      - traefik.http.routers.softbrand-crm.entrypoints=web,websecure
+      - traefik.http.routers.softbrand-crm.tls=true
+      - traefik.http.routers.softbrand-crm.tls.certresolver=mytlschallenge
+      - traefik.http.services.softbrand-crm.loadbalancer.server.port=8080
+
+networks:
+  softbrand_data:
+    name: softbrand_data
+    internal: true
+  n8n_default:
+    external: true
+
+volumes:
+  softbrand_pgdata:
+    name: softbrand_pgdata
+  softbrand_uploads:
+    name: softbrand_uploads

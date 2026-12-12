@@ -1,0 +1,79 @@
+@inject DocumentService Documents
+@inject IJSRuntime Js
+
+<div class="stack">
+    <div class="topbar" style="padding:0">
+        <h3>@(Title)</h3>
+    </div>
+
+    <InputFile OnChange="OnFile" accept=".pdf,.png,.jpg,.jpeg,.xml,.webp" />
+
+    @if (!string.IsNullOrEmpty(_msg))
+    {
+        <div class="@(_ok ? "success" : "alert")">@_msg</div>
+    }
+
+    <div class="list">
+        @foreach (var d in _docs)
+        {
+            <div class="list-item">
+                <div>
+                    <a href="@($"/api/documents/{d.Id}")" target="_blank">@d.FileName</a>
+                    <div class="muted">@((d.SizeBytes / 1024.0).ToString("0.0")) KB · @d.CreatedAt.ToLocalTime().ToString("g")</div>
+                </div>
+                <button class="btn btn-danger" type="button" @onclick="() => Delete(d.Id)">Eliminar</button>
+            </div>
+        }
+        @if (_docs.Count == 0)
+        {
+            <p class="muted">Sin archivos.</p>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Adjuntos";
+    [Parameter] public Guid? ClientId { get; set; }
+    [Parameter] public Guid? QuoteId { get; set; }
+
+    List<Document> _docs = [];
+    string? _msg;
+    bool _ok;
+
+    protected override async Task OnParametersSetAsync() => await Reload();
+
+    async Task Reload()
+    {
+        if (QuoteId.HasValue)
+            _docs = await Documents.GetForQuoteAsync(QuoteId.Value);
+        else if (ClientId.HasValue)
+            _docs = await Documents.GetForClientAsync(ClientId.Value);
+        else
+            _docs = [];
+    }
+
+    async Task OnFile(InputFileChangeEventArgs e)
+    {
+        _msg = null;
+        try
+        {
+            var file = e.File;
+            await using var stream = file.OpenReadStream(DocumentService.MaxBytes);
+            await Documents.SaveAsync(stream, file.Name, file.ContentType, ClientId, QuoteId);
+            _ok = true;
+            _msg = "Archivo subido";
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            _ok = false;
+            _msg = ex.Message;
+        }
+    }
+
+    async Task Delete(Guid id)
+    {
+        await Documents.DeleteAsync(id);
+        await Reload();
+    }
+}

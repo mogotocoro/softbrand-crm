@@ -1,0 +1,62 @@
+﻿@page "/"
+@attribute [Authorize]
+@inject ClientService Clients
+@inject ProjectService Projects
+@inject ActivityService Activities
+
+<PageTitle>Inicio · SoftBrand CRM</PageTitle>
+
+<section class="stack">
+    <div>
+        <h1>Hoy</h1>
+        <p class="muted">Pipeline, clientes y seguimientos recientes.</p>
+    </div>
+
+    <div class="grid-2 stack">
+        <div class="card stack">
+            <h2>Resumen</h2>
+            <p><strong>@_clientCount</strong> clientes · <strong>@_openProjects</strong> proyectos abiertos</p>
+            <div class="row-actions">
+                <a class="btn btn-primary" href="/clientes/nuevo">Nuevo cliente</a>
+                <a class="btn" href="/pipeline">Ver pipeline</a>
+            </div>
+        </div>
+        <div class="card stack">
+            <h2>Últimos seguimientos</h2>
+            @if (_recent.Count == 0)
+            {
+                <p class="muted">Aún no hay actividades.</p>
+            }
+            else
+            {
+                <div class="list">
+                    @foreach (var a in _recent.Take(5))
+                    {
+                        <a class="list-item" href="@($"/proyectos/{a.ProjectId}")">
+                            <div>
+                                <div><strong>@a.Type</strong> · @a.Project.Name</div>
+                                <div class="muted">@a.Subject</div>
+                                <div class="muted">@a.OccurredAt.ToLocalTime().ToString("g")</div>
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    int _clientCount;
+    int _openProjects;
+    List<Activity> _recent = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var clients = await Clients.SearchAsync(null);
+        var projects = await Projects.GetPipelineAsync();
+        _clientCount = clients.Count;
+        _openProjects = projects.Count(p => p.Stage is not ProjectStage.Ganado and not ProjectStage.Perdido);
+        _recent = await Activities.RecentAsync(8);
+    }
+}

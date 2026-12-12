@@ -1,0 +1,60 @@
+@page "/pipeline"
+@attribute [Authorize]
+@inject ProjectService Projects
+@inject NavigationManager Nav
+
+<PageTitle>Pipeline · SoftBrand CRM</PageTitle>
+
+<section class="stack">
+    <div>
+        <h1>Pipeline</h1>
+        <p class="muted">Kanban de proyectos / oportunidades.</p>
+    </div>
+
+    <div class="kanban">
+        @foreach (var stage in ProjectService.PipelineStages)
+        {
+            <div class="kanban-col">
+                <h3>@Label(stage) <span class="muted">(@ProjectsIn(stage).Count)</span></h3>
+                @foreach (var p in ProjectsIn(stage))
+                {
+                    <div class="kanban-card">
+                        <a href="@($"/proyectos/{p.Id}")"><strong>@p.Name</strong></a>
+                        <div class="muted">@p.Client.Name</div>
+                        @if (p.Amount is not null)
+                        {
+                            <div class="muted">USD $@p.Amount?.ToString("N2")</div>
+                        }
+                        <div class="stage-btns">
+                            @foreach (var s in ProjectService.PipelineStages.Where(x => x != stage))
+                            {
+                                <button type="button" @onclick="() => Move(p.Id, s)">@Label(s)</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    List<Project> _all = [];
+
+    protected override async Task OnInitializedAsync() =>
+        _all = await Projects.GetPipelineAsync();
+
+    List<Project> ProjectsIn(ProjectStage stage) => _all.Where(p => p.Stage == stage).ToList();
+
+    async Task Move(Guid id, ProjectStage stage)
+    {
+        await Projects.SetStageAsync(id, stage);
+        _all = await Projects.GetPipelineAsync();
+    }
+
+    static string Label(ProjectStage s) => s switch
+    {
+        ProjectStage.Negociacion => "Negociación",
+        _ => s.ToString()
+    };
+}

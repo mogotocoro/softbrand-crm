@@ -1,0 +1,146 @@
+@page "/clientes/{Id:guid}"
+@attribute [Authorize]
+@inject ClientService Clients
+@inject ProjectService Projects
+@inject ActivityService Activities
+@inject NavigationManager Nav
+
+<PageTitle>@(_client?.Name ?? "Cliente")</PageTitle>
+
+@if (_client is null)
+{
+    <p class="muted">Cargando...</p>
+}
+else
+{
+    <section class="stack">
+        <div class="topbar" style="padding:0">
+            <div>
+                <div class="chip">@_client.Code</div>
+                <h1>@_client.Name</h1>
+                <p class="muted">RUC: @(_client.Ruc ?? "—") · @(_client.Email ?? "Sin email")</p>
+                <p class="muted">WhatsApp: @(_client.WhatsAppE164 ?? "—")</p>
+            </div>
+            <a class="btn" href="@($"/clientes/{_client.Id}/editar")">Editar</a>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_client.Observation))
+        {
+            <div class="card">
+                <h3>Observación</h3>
+                <p>@_client.Observation</p>
+            </div>
+        }
+
+        <div class="card stack">
+            <div class="topbar" style="padding:0">
+                <h2>Proyectos</h2>
+                <button class="btn btn-primary" type="button" @onclick="ToggleNewProject">Nuevo</button>
+            </div>
+
+            @if (_showNewProject)
+            {
+                <div class="stack">
+                    <div class="field">
+                        <label>Nombre del proyecto</label>
+                        <input @bind="_newProjectName" />
+                    </div>
+                    <button class="btn btn-accent" type="button" @onclick="CreateProject" disabled="_busy">Crear proyecto</button>
+                </div>
+            }
+
+            <div class="list">
+                @foreach (var p in _client.Projects)
+                {
+                    <a class="list-item" href="@($"/proyectos/{p.Id}")">
+                        <div>
+                            <strong>@p.Name</strong>
+                            <div class="muted">@StageLabel(p.Stage) · @p.UpdatedAt.ToLocalTime().ToString("g")</div>
+                        </div>
+                        <span class="chip">@StageLabel(p.Stage)</span>
+                    </a>
+                }
+                @if (_client.Projects.Count == 0)
+                {
+                    <p class="muted">Sin proyectos. Crea uno para cotizar.</p>
+                }
+            </div>
+        </div>
+
+        <div class="card stack">
+            <h2>Seguimientos recientes</h2>
+            <div class="list">
+                @foreach (var a in _activities)
+                {
+                    <div class="list-item">
+                        <div>
+                            <strong>@a.Type</strong> · @a.Project.Name
+                            <div>@a.Subject</div>
+                            @if (!string.IsNullOrWhiteSpace(a.Response))
+                            {
+                                <div class="muted">Respuesta: @a.Response</div>
+                            }
+                            <div class="muted">@a.OccurredAt.ToLocalTime().ToString("g")</div>
+                        </div>
+                    </div>
+                }
+                @if (_activities.Count == 0)
+                {
+                    <p class="muted">Sin seguimientos.</p>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <AttachmentList Title="Adjuntos del cliente" ClientId="@_client.Id" />
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    Client? _client;
+    List<Activity> _activities = [];
+    bool _showNewProject;
+    string _newProjectName = "";
+    bool _busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _client = await Clients.GetAsync(Id);
+        if (_client is null)
+        {
+            Nav.NavigateTo("/clientes");
+            return;
+        }
+        _activities = await Activities.GetByClientAsync(Id);
+    }
+
+    void ToggleNewProject() => _showNewProject = !_showNewProject;
+
+    async Task CreateProject()
+    {
+        if (string.IsNullOrWhiteSpace(_newProjectName) || _client is null) return;
+        _busy = true;
+        try
+        {
+            var p = await Projects.CreateAsync(new Project
+            {
+                ClientId = _client.Id,
+                Name = _newProjectName
+            });
+            Nav.NavigateTo($"/proyectos/{p.Id}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    static string StageLabel(ProjectStage s) => s switch
+    {
+        ProjectStage.Negociacion => "Negociación",
+        _ => s.ToString()
+    };
+}

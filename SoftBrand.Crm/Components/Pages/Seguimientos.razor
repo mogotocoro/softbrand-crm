@@ -1,0 +1,41 @@
+@page "/seguimientos"
+@attribute [Authorize]
+@inject ActivityService Activities
+
+<PageTitle>Seguimientos · SoftBrand CRM</PageTitle>
+
+<section class="stack">
+    <div>
+        <h1>Seguimientos</h1>
+        <p class="muted">Llamadas, correos, WhatsApp y notas.</p>
+    </div>
+
+    <div class="list">
+        @foreach (var a in _items)
+        {
+            <a class="list-item" href="@($"/proyectos/{a.ProjectId}")">
+                <div>
+                    <div><span class="chip">@a.Type</span> <strong>@a.Project.Name</strong></div>
+                    <div class="muted">@a.Project.Client.Name</div>
+                    <div>@a.Subject</div>
+                    @if (!string.IsNullOrWhiteSpace(a.Response))
+                    {
+                        <div class="muted">Respuesta: @a.Response</div>
+                    }
+                    <div class="muted">@a.OccurredAt.ToLocalTime().ToString("g")</div>
+                </div>
+            </a>
+        }
+        @if (_items.Count == 0)
+        {
+            <div class="card muted">Sin seguimientos todavía.</div>
+        }
+    </div>
+</section>
+
+@code {
+    List<Activity> _items = [];
+
+    protected override async Task OnInitializedAsync() =>
+        _items = await Activities.RecentAsync(50);
+}

@@ -1,0 +1,32 @@
+﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+
+<div class="page">
+    <header class="topbar">
+        <a class="brand" href="/">Soft<span>Brand</span> CRM</a>
+        <nav class="desktop-nav">
+            <NavLink href="/" Match="NavLinkMatch.All">Inicio</NavLink>
+            <NavLink href="/clientes">Clientes</NavLink>
+            <NavLink href="/pipeline">Pipeline</NavLink>
+            <NavLink href="/seguimientos">Seguimientos</NavLink>
+            <a href="/logout">Salir</a>
+        </nav>
+    </header>
+
+    <main>
+        @Body
+    </main>
+</div>
+
+<nav class="bottom-nav">
+    <NavLink href="/" Match="NavLinkMatch.All"><span class="ico">⌂</span>Inicio</NavLink>
+    <NavLink href="/clientes"><span class="ico">◎</span>Clientes</NavLink>
+    <NavLink href="/pipeline"><span class="ico">▤</span>Pipeline</NavLink>
+    <NavLink href="/seguimientos"><span class="ico">◷</span>Seguim.</NavLink>
+</nav>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Error inesperado.
+    <a href="." class="reload">Recargar</a>
+    <span class="dismiss">🗙</span>
+</div>

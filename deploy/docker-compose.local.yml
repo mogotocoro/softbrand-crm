@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: softbrand
+      POSTGRES_PASSWORD: softbrand
+      POSTGRES_DB: softbrand
+    ports:
+      - "5433:5432"
+    volumes:
+      - softbrand_pgdata_local:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softbrand -d softbrand"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: ../SoftBrand.Crm
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: Host=db;Port=5432;Database=softbrand;Username=softbrand;Password=softbrand
+      ADMIN_EMAIL: admin@softbrand.pro
+      ADMIN_PASSWORD: SoftBrand2026!
+      PUBLIC_BASE_URL: http://localhost:5080
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - softbrand_uploads_local:/data/uploads
+
+volumes:
+  softbrand_pgdata_local:
+  softbrand_uploads_local:

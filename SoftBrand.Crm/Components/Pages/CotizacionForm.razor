@@ -1,0 +1,320 @@
+@page "/proyectos/{ProjectId:guid}/cotizaciones/nueva"
+@page "/cotizaciones/{Id:guid}"
+@attribute [Authorize]
+@inject QuoteService Quotes
+@inject ProjectService Projects
+@inject QuotePdfService Pdf
+@inject DeepSeekService DeepSeek
+@inject EmailService Email
+@inject WhatsAppLinkService WhatsApp
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+
+<PageTitle>@(IsNew ? "Nueva cotización" : $"Cotización {_quote.Number}")</PageTitle>
+
+<section class="stack">
+    @if (_project is null)
+    {
+        <p class="muted">Cargando...</p>
+    }
+    else
+    {
+        <div>
+            <a class="muted" href="@($"/proyectos/{_project.Id}")">← @_project.Name</a>
+            <h1>@(IsNew ? "Nueva cotización" : $"Cotización {_quote.Number}")</h1>
+            <p class="muted">@_project.Client.Name</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert">@_error</div>
+        }
+        @if (!string.IsNullOrEmpty(_ok))
+        {
+            <div class="success">@_ok</div>
+        }
+
+        <div class="card stack">
+            <div class="grid-2 stack">
+                <div class="field">
+                    <label>Fecha</label>
+                    <InputDate @bind-Value="_quote.QuoteDate" />
+                </div>
+                <div class="field">
+                    <label>Vence</label>
+                    <InputDate @bind-Value="_quote.ValidUntil" />
+                </div>
+            </div>
+
+            <div class="field">
+                <label>Brief para DeepSeek</label>
+                <textarea @bind="_brief" placeholder="Ej: sistema de facturación web + sync Sage 50..."></textarea>
+                <button class="btn" type="button" @onclick="DraftAi" disabled="_busy">Redactar con DeepSeek</button>
+            </div>
+
+            <div class="field">
+                <label>Descripción del servicio</label>
+                <textarea @bind="_quote.Description"></textarea>
+            </div>
+            <div class="field">
+                <label>Alcance (una línea por viñeta)</label>
+                <textarea @bind="_quote.Scope"></textarea>
+            </div>
+            <div class="field">
+                <label>Condiciones</label>
+                <textarea @bind="_quote.Conditions"></textarea>
+            </div>
+        </div>
+
+        <div class="card stack">
+            <div class="topbar" style="padding:0">
+                <h2>Ítems</h2>
+                <button class="btn" type="button" @onclick="AddItem">+ Ítem</button>
+            </div>
+            @for (var i = 0; i < _items.Count; i++)
+            {
+                var idx = i;
+                <div class="stack" style="border:1px solid var(--sb-border);border-radius:12px;padding:.75rem">
+                    <div class="field">
+                        <label>Concepto</label>
+                        <input @bind="_items[idx].Concept" />
+                    </div>
+                    <div class="grid-2 stack">
+                        <div class="field">
+                            <label>Instalación / Config (USD)</label>
+                            <input type="number" step="0.01" @bind="_items[idx].InstallAmount" />
+                        </div>
+                        <div class="field">
+                            <label>Anualidad (USD)</label>
+                            <input type="number" step="0.01" @bind="_items[idx].AnnualAmount" />
+                        </div>
+                    </div>
+                    <button class="btn btn-danger" type="button" @onclick="() => RemoveItem(idx)">Quitar</button>
+                </div>
+            }
+        </div>
+
+        <div class="card stack">
+            <h2>Descuento (opcional)</h2>
+            <div class="field">
+                <label>
+                    <input type="checkbox" @bind="_useDiscount" /> Aplicar descuento
+                </label>
+            </div>
+            @if (_useDiscount)
+            {
+                <div class="field">
+                    <label>Tipo</label>
+                    <select @bind="_discountType">
+                        <option value="@DiscountType.Percent">Porcentaje %</option>
+                        <option value="@DiscountType.Fixed">Monto fijo USD</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Valor</label>
+                    <input type="number" step="0.01" @bind="_discountValue" />
+                </div>
+                <div class="field">
+                    <label>Etiqueta / motivo</label>
+                    <input @bind="_discountLabel" placeholder="Pronto pago" />
+                </div>
+            }
+            <p class="muted">
+                Subtotal instalación: USD $@Subtotal.ToString("N2")
+                @if (_useDiscount && _discountValue > 0)
+                {
+                    <text> · Total: USD $@Total.ToString("N2")</text>
+                }
+            </p>
+        </div>
+
+        <div class="sticky-actions">
+            <button class="btn btn-primary" type="button" @onclick="Save" disabled="_busy">Guardar</button>
+            @if (!IsNew)
+            {
+                <button class="btn btn-accent" type="button" @onclick="GeneratePdf" disabled="_busy">Generar PDF</button>
+                @if (!string.IsNullOrEmpty(_quote.PdfPath))
+                {
+                    <a class="btn" href="@($"/api/quotes/{_quote.Id}/pdf")" target="_blank">Ver PDF</a>
+                    <button class="btn" type="button" @onclick="SendMail" disabled="_busy">Enviar email</button>
+                    @if (_waUrl is not null)
+                    {
+                        <a class="btn" href="@_waUrl" target="_blank" rel="noopener">WhatsApp</a>
+                    }
+                }
+            }
+        </div>
+
+        @if (!IsNew)
+        {
+            <div class="card">
+                <AttachmentList Title="Adjuntos de la cotización" QuoteId="@_quote.Id" ClientId="@_project.ClientId" />
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? ProjectId { get; set; }
+    [Parameter] public Guid? Id { get; set; }
+
+    bool IsNew => Id is null;
+    Project? _project;
+    Quote _quote = new();
+    List<QuoteItem> _items = [new QuoteItem()];
+    string _brief = "";
+    bool _useDiscount;
+    DiscountType _discountType = DiscountType.Percent;
+    decimal _discountValue;
+    string? _discountLabel;
+    string? _error;
+    string? _ok;
+    bool _busy;
+    string? _waUrl;
+
+    decimal Subtotal => _items.Sum(i => i.InstallAmount);
+    decimal DiscountAmount => !_useDiscount || _discountValue <= 0 ? 0
+        : _discountType == DiscountType.Percent
+            ? Math.Round(Subtotal * _discountValue / 100m, 2)
+            : Math.Min(_discountValue, Subtotal);
+    decimal Total => Math.Max(0, Subtotal - DiscountAmount);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id.HasValue)
+        {
+            var q = await Quotes.GetAsync(Id.Value);
+            if (q is null) { Nav.NavigateTo("/pipeline"); return; }
+            _quote = q;
+            _project = q.Project;
+            _items = q.Items.Count > 0 ? q.Items.ToList() : [new QuoteItem()];
+            _useDiscount = q.HasDiscount;
+            _discountType = q.DiscountType == DiscountType.None ? DiscountType.Percent : q.DiscountType;
+            _discountValue = q.DiscountValue;
+            _discountLabel = q.DiscountLabel;
+            _waUrl = WhatsApp.BuildQuoteShareUrl(q.Project.Client, q);
+        }
+        else if (ProjectId.HasValue)
+        {
+            _project = await Projects.GetAsync(ProjectId.Value);
+            if (_project is null) { Nav.NavigateTo("/pipeline"); return; }
+            _quote = new Quote
+            {
+                ProjectId = _project.Id,
+                QuoteDate = DateOnly.FromDateTime(DateTime.Today),
+                ValidUntil = DateOnly.FromDateTime(DateTime.Today.AddDays(15)),
+                Conditions = DefaultConditions()
+            };
+        }
+    }
+
+    void AddItem() => _items.Add(new QuoteItem());
+    void RemoveItem(int idx)
+    {
+        if (_items.Count <= 1) return;
+        _items.RemoveAt(idx);
+    }
+
+    void ApplyDiscountToQuote()
+    {
+        if (_useDiscount && _discountValue > 0)
+        {
+            _quote.DiscountType = _discountType;
+            _quote.DiscountValue = _discountValue;
+            _quote.DiscountLabel = _discountLabel;
+        }
+        else
+        {
+            _quote.DiscountType = DiscountType.None;
+            _quote.DiscountValue = 0;
+            _quote.DiscountLabel = null;
+        }
+        _quote.Items = _items.Where(i => !string.IsNullOrWhiteSpace(i.Concept)).ToList();
+    }
+
+    async Task Save()
+    {
+        if (_project is null) return;
+        _busy = true; _error = null; _ok = null;
+        try
+        {
+            ApplyDiscountToQuote();
+            if (_quote.Items.Count == 0) throw new InvalidOperationException("Agrega al menos un ítem");
+            if (string.IsNullOrWhiteSpace(_quote.Description)) throw new InvalidOperationException("Falta descripción");
+
+            if (IsNew)
+            {
+                var created = await Quotes.CreateAsync(_quote);
+                Nav.NavigateTo($"/cotizaciones/{created.Id}");
+            }
+            else
+            {
+                await Quotes.UpdateAsync(_quote);
+                _ok = "Cotización guardada";
+                await OnParametersSetAsync();
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    async Task DraftAi()
+    {
+        if (_project is null) return;
+        _busy = true; _error = null;
+        try
+        {
+            var draft = await DeepSeek.DraftQuoteAsync(_project.Client.Name, _project.Name, _brief);
+            _quote.Description = draft.Description;
+            _quote.Scope = draft.Scope;
+            if (!string.IsNullOrWhiteSpace(draft.Conditions))
+                _quote.Conditions = draft.Conditions;
+            _ok = "Borrador generado con DeepSeek";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    async Task GeneratePdf()
+    {
+        _busy = true; _error = null; _ok = null;
+        try
+        {
+            ApplyDiscountToQuote();
+            await Quotes.UpdateAsync(_quote);
+            var full = await Quotes.GetAsync(_quote.Id) ?? throw new InvalidOperationException("No encontrada");
+            var path = await Pdf.GenerateAsync(full);
+            await Quotes.SetPdfPathAsync(_quote.Id, path);
+            _ok = "PDF generado";
+            await OnParametersSetAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    async Task SendMail()
+    {
+        _busy = true; _error = null; _ok = null;
+        try
+        {
+            var full = await Quotes.GetAsync(_quote.Id) ?? throw new InvalidOperationException("No encontrada");
+            var email = full.Project.Client.Email ?? throw new InvalidOperationException("El cliente no tiene correo");
+            await Email.SendQuoteAsync(full, email, full.PdfPath);
+            await Quotes.MarkSentAsync(_quote.Id);
+            _ok = "Correo enviado con Resend";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    static string DefaultConditions() =>
+        """
+        Pre-requisitos y Entorno del Cliente:
+        o El cliente debe garantizar conectividad estable e internet, acceso remoto operativo y permisos necesarios.
+        o Cualquier demora derivada de fallas en la red local del cliente suspende los tiempos estimados de entrega.
+        2. Cambios y Alcance Adicional:
+        o Todo requerimiento que exceda lo especificado será tratado como desarrollo independiente bajo previa cotización.
+        3. Vigencia y Soporte:
+        o La anualidad cubre soporte correctivo ante incidencias de la plataforma descrita.
+        """;
+}

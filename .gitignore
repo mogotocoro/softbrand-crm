@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.vs/
+**/App_Data/
+**/uploads/
+**/.env
+**/appsettings.Local.json
+*.user
+.idea/
+deploy/.env.clean
