@@ -22,6 +22,9 @@ Ver [deploy/DNS-GODADDY.md](deploy/DNS-GODADDY.md): registro A `crm` → `72.60.
 
 ## Deploy VPS
 
-1. Copiar `deploy/.env.example` → `deploy/.env` y completar secretos.
-2. Build + push imagen: `ghcr.io/mogotocoro/softbrand-crm:prod`
-3. Hostinger Docker: proyecto `softbrand-crm` con `deploy/docker-compose.yml` + env.
+1. Copiar `deploy/.env.example` → `deploy/.env` y completar secretos (`DEEPSEEK_API_KEY`, `RESEND_API_KEY`, etc.).
+2. Build local: `docker build -t ghcr.io/mogotocoro/fabrikone:softbrand-crm SoftBrand.Crm`
+3. Push: `docker push ghcr.io/mogotocoro/fabrikone:softbrand-crm` (tag público bajo el paquete fabrikone)
+4. Hostinger Docker Manager: proyecto `softbrand-crm` (VPS `1195801`) con `deploy/docker-compose.yml` + env.
+
+Login prod: ver `deploy/.env` en el servidor (no está en git).

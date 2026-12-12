@@ -19,7 +19,8 @@ services:
       - traefik.enable=false
 
   app:
-    image: ghcr.io/mogotocoro/softbrand-crm:prod
+    # Public tag under fabrikone GHCR package until softbrand-crm package is set public
+    image: ghcr.io/mogotocoro/fabrikone:softbrand-crm
     restart: unless-stopped
     depends_on:
       db:
